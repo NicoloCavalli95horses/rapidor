@@ -1,3 +1,4 @@
+import Database from 'better-sqlite3';
 import { openDatabase } from './openDatabase';
 import { HttpEventStore } from './HttpEventStore';
 import { ReactStateStore } from './ReactStateStore';
@@ -12,6 +13,26 @@ export interface DemoExportResult {
   site: string;
   counts: Record<string, number>;   // rows copied into the demo, per table
   sourceHttpFindings: number;       // HTTP findings the source currently has for the site (what the demo should re-derive)
+}
+
+/**
+ * Streams one table's rows from the read-only source connection into the destination, column for column
+ * (EVERY column, ids included: react_states' autoincrement ids must survive the copy or
+ * preindexed_values.state_id would point at the wrong row). Row-at-a-time via `iterate`, so a site's
+ * multi-GB react_states never materialises as one array.
+ */
+function copyTable({ source, dest, table, where, params, orIgnore }: {
+  source: Database.Database; dest: Database.Database; table: string;
+  where?: string; params?: unknown[]; orIgnore?: boolean;
+}): void {
+  const columns = (source.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => `"${c.name}"`);
+  const insert = dest.prepare(
+    `INSERT ${orIgnore ? 'OR IGNORE ' : ''}INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`,
+  );
+  const select = source.prepare(`SELECT ${columns.join(', ')} FROM ${table} ${where ?? ''}`);
+  for (const row of select.iterate(...(params ?? [])) as Iterable<Record<string, unknown>>) {
+    insert.run(Object.values(row));
+  }
 }
 
 /**
@@ -46,8 +67,12 @@ export function exportSiteToDemoDb({ sourceDbPath, destDbPath, site }: {
   new VulnerabilityStore({ db, clearOnStart: false });     // written by the offline run, created here
   new AnalysisStatsStore({ db, clearOnStart: false });     // written by the offline run, created here
 
-  // ATTACH the source read-only: a just-finished (or concurrent, WAL) crawl writing it is never disturbed.
-  db.prepare("ATTACH DATABASE ? AS src").run(sourceDbPath);
+  // The source is opened in its OWN read-only connection, never ATTACHed: an ATTACH inherits the write
+  // flags of this connection, and better-sqlite3 has no URI support (`file:...?mode=ro` fails), so the
+  // collection DB was reachable for writing — and a plain open was enough to CHECKPOINT its WAL into the
+  // file. A `readonly` connection cannot write and cannot checkpoint, so an export leaves the source's
+  // bytes untouched. Price: rows stream through this process instead of a single cross-db INSERT…SELECT.
+  const source = new Database(sourceDbPath, { readonly: true, fileMustExist: true });
   try {
     const copy = db.transaction(() => {
       // Clear this site's existing rows first (preindexed_values before react_states, since it is
@@ -58,20 +83,23 @@ export function exportSiteToDemoDb({ sourceDbPath, destDbPath, site }: {
       db.prepare('DELETE FROM crawl_states WHERE site = ?').run(site);
       db.prepare('DELETE FROM forged_requests WHERE site = ?').run(site);
 
-      // react_states first: its autoincrement ids are preserved (SELECT *), so preindexed_values.state_id
-      // keeps pointing at the right rows.
-      db.prepare('INSERT INTO react_states SELECT * FROM src.react_states WHERE site = ?').run(site);
-      db.prepare('INSERT INTO http_events SELECT * FROM src.http_events WHERE site = ?').run(site);
-      db.prepare('INSERT INTO preindexed_values SELECT * FROM src.preindexed_values WHERE state_id IN (SELECT id FROM src.react_states WHERE site = ?)').run(site);
-      db.prepare('INSERT INTO crawl_states SELECT * FROM src.crawl_states WHERE site = ?').run(site);
-      db.prepare('INSERT INTO forged_requests SELECT * FROM src.forged_requests WHERE site = ?').run(site);
+      // react_states first: its ids are preserved by copyTable, so preindexed_values.state_id keeps
+      // pointing at the right rows.
+      copyTable({ source, dest: db, table: 'react_states', where: 'WHERE site = ?', params: [site] });
+      copyTable({ source, dest: db, table: 'http_events', where: 'WHERE site = ?', params: [site] });
+      copyTable({
+        source, dest: db, table: 'preindexed_values',
+        where: 'WHERE state_id IN (SELECT id FROM react_states WHERE site = ?)', params: [site],
+      });
+      copyTable({ source, dest: db, table: 'crawl_states', where: 'WHERE site = ?', params: [site] });
+      copyTable({ source, dest: db, table: 'forged_requests', where: 'WHERE site = ?', params: [site] });
       // Global classifier cache: a pure function of the key string, independent of site/run. Copied whole
       // (small), OR IGNORE so re-running never duplicates or overwrites existing rows.
-      db.prepare('INSERT OR IGNORE INTO authz_classifications SELECT * FROM src.authz_classifications').run();
+      copyTable({ source, dest: db, table: 'authz_classifications', orIgnore: true });
       // Same for the polarity cache, so the offline demo never loads the NLI model. A source DB written
       // before the table existed has none: skip rather than fail.
-      const hasPolarity = db.prepare("SELECT 1 FROM src.sqlite_master WHERE type = 'table' AND name = 'authz_polarity'").get();
-      if (hasPolarity) db.prepare('INSERT OR IGNORE INTO authz_polarity SELECT * FROM src.authz_polarity').run();
+      const hasPolarity = source.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'authz_polarity'").get();
+      if (hasPolarity) copyTable({ source, dest: db, table: 'authz_polarity', orIgnore: true });
     });
     copy();
 
@@ -85,13 +113,13 @@ export function exportSiteToDemoDb({ sourceDbPath, destDbPath, site }: {
       forged_requests: countSite('forged_requests'),
       authz_classifications: (db.prepare('SELECT COUNT(*) AS n FROM authz_classifications').get() as { n: number }).n,
     };
-    const sourceHttpFindings = (db.prepare(
-      "SELECT COUNT(*) AS n FROM src.vulnerabilities WHERE site = ? AND detection_method = 'http'",
+    const sourceHttpFindings = (source.prepare(
+      "SELECT COUNT(*) AS n FROM vulnerabilities WHERE site = ? AND detection_method = 'http'",
     ).get(site) as { n: number }).n;
 
     return { site, counts, sourceHttpFindings };
   } finally {
-    db.exec('DETACH DATABASE src');
+    source.close();
     db.close();
   }
 }

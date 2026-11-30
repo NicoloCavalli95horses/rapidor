@@ -12,3 +12,4 @@ demo/crawler.db
 demo/crawler.db-shm
 demo/crawler.db-wal
 demo/reports/
+scripts/debug/verifyHttpFindingsLive.ts

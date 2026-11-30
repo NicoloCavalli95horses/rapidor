@@ -2,6 +2,22 @@
 
 Older entries moved out of [CHANGELOG.md](../CHANGELOG.md), newest first.
 
+## 2026-11-24 20:30 — fix: analysis heap OOM on large React graphs (rocketlanguages)
+
+rocketlanguages' end-of-crawl analysis died with `JavaScript heap out of memory`: 259 states of ~23 MB of graph JSON each (5.4 GB, 10x any other site), and `CandidateGenerator` kept every parsed graph for the whole run (~31 MB of heap each, ~8 GB against Node's ~4.3 GB limit).
+
+- Why so big: the extension's `node.dom` is the element's FULL `outerHTML`, so every subtree is repeated at each ancestor (13 of the 23 MB per state). Only the chrome-zone skip reads it.
+- `slimGraphForGeneration` (`domZone.ts`): on load, each node's `dom` becomes its precomputed `chromeZone` label and is dropped. Same verdict: checked on every stored state (1 472 states, 3.0M nodes, 0 differences).
+- The graph cache is now an LRU bounded by stored JSON size (`graphCacheMaxBytes`, default 1 GB). Every other site fits whole, so they never re-parse; `ReactStateStore.getJsonById` added.
+- Effect (generation only, rocketlanguages, default heap): peak 2.3 GB, 275 parses (259 states + 16 re-parses), 33 s, 231 candidates. No change to what any site generates.
+
+## 2026-11-24 19:06 — fix: `run_metadata` drops `git_commit`, stores the seed URL as given
+
+RAPIDOR goes to peer review with an anonymous repository: a public commit hash in the DB would break it.
+
+- `git_commit` removed from `RunMetadataStore`/`RunMetadataHooks` (and `gitRevision`), and dropped from `storage/crawler.db` (`ALTER TABLE run_metadata DROP COLUMN`, the 14 backfilled rows kept).
+- `start_url` is now the seed exactly as given (`request.url`, passed to `buildExplorer` as `seedUrl`), not the URL loaded after redirects. The 14 backfilled rows keep their root-state URL (the original seed is not in the DB).
+
 ## 2026-11-24 19:00 — feature: `run_metadata` table — how each site's crawl was produced
 
 The DB recorded no trace of the config, code revision or stop condition behind a crawl, so a truncated

@@ -2,6 +2,17 @@
 
 Older entries: [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md).
 
+## 2026-11-27 15:55 — safety: an offline replay touches neither reports/ nor the collection DB
+
+Two ways a *read-only* reproduction run could damage the collected evidence, both closed. Found while checking whether the offline replay can be generalized from busuu to the whole evaluation set: it can (30/30 HTTP findings re-derived), but each run was rewriting `reports/` and the export was reaching the source DB for writing.
+
+- Why: `runDemo` runs the REAL pipeline, which rebuilds `reports/<site>/` from the DB it is pointed at — so a replay (HTTP subset only, by construction) deleted the committed client-routing report folders of every site it touched (promova lost 9). And `demoExport` `ATTACH`ed the source: an ATTACH inherits the connection's write flags (better-sqlite3 has no URI support, so `file:…?mode=ro` is not available), and simply closing it CHECKPOINTED `storage/crawler.db`'s WAL into the main file — no rows changed, but the collection DB's bytes did.
+- What changed:
+  - `AnalysisPipeline.writeReports` returns early when `options.offline`: an offline replay writes no reports at all (`reports/` mirrors the collection run, not a replay).
+  - `demoExport` opens the source in its own `readonly` connection and streams each table row-at-a-time (`copyTable`, every column copied so `react_states.id` survives for `preindexed_values.state_id`). A readonly connection can neither write nor checkpoint.
+  - New `test/demoExport.test.ts`: per-site copy + id preservation, and the invariant itself — with WAL frames pending on the source, an export leaves its main file and `-wal` byte-identical.
+- Effect: offline replay unchanged in output (busuu 14/14, promova 15/15 with an untainted cache, getpronounce 1/1; the five client-routing-only sites 0 HTTP, as expected) and `git status -- reports/` now stays clean across replays. Export is also slightly faster (busuu 3.0 s → 1.9 s) with identical row counts. `npm run typecheck` clean, `test/AnalysisPipeline.test.ts` 15/15, `test/demoExport.test.ts` 2/2. Only `-shm` (the WAL shared-memory index) is still mapped on read, which no reader can avoid.
+
 ## 2026-11-26 09:10 — feature: per-finding reports (report.md + test.ts), regenerable from the DB
 
 Replaced the single `.repro.ts` per finding with a folder `reports/<site>/<kind>_<shortId>/` holding a human-readable `report.md`, a thin executable `test.ts`, and `evidence.json`. Reports are now rebuilt per site from the DB and swapped in atomically, so `reports/<site>/` always mirrors the `vulnerabilities` table, and they regenerate without a re-crawl.
@@ -66,19 +77,3 @@ The extension stored each node's full `outerHTML`, repeating every subtree at ea
 - babbel `runAnalysisFromDb`: the +40 candidates are all rejected. It now stores 3 CLIENT findings (was 0 on 2026-11-23) from candidates the old rule produced too, so NOT from this change: a `[non-serializable:undefined]` extension sentinel used as a path value, and 2 `content_release_id` lesson swaps passing on `unlocked` only. Open: to investigate.
 - Build docs: `yarn build:chrome` (production + ONNX/offscreen assets), not the development build the docs named.
 - Extension build 58: same, minus an unused `prop-types` import in `bridge.js` (no longer bundled).
-
-## 2026-11-24 20:30 — fix: analysis heap OOM on large React graphs (rocketlanguages)
-
-rocketlanguages' end-of-crawl analysis died with `JavaScript heap out of memory`: 259 states of ~23 MB of graph JSON each (5.4 GB, 10x any other site), and `CandidateGenerator` kept every parsed graph for the whole run (~31 MB of heap each, ~8 GB against Node's ~4.3 GB limit).
-
-- Why so big: the extension's `node.dom` is the element's FULL `outerHTML`, so every subtree is repeated at each ancestor (13 of the 23 MB per state). Only the chrome-zone skip reads it.
-- `slimGraphForGeneration` (`domZone.ts`): on load, each node's `dom` becomes its precomputed `chromeZone` label and is dropped. Same verdict: checked on every stored state (1 472 states, 3.0M nodes, 0 differences).
-- The graph cache is now an LRU bounded by stored JSON size (`graphCacheMaxBytes`, default 1 GB). Every other site fits whole, so they never re-parse; `ReactStateStore.getJsonById` added.
-- Effect (generation only, rocketlanguages, default heap): peak 2.3 GB, 275 parses (259 states + 16 re-parses), 33 s, 231 candidates. No change to what any site generates.
-
-## 2026-11-24 19:06 — fix: `run_metadata` drops `git_commit`, stores the seed URL as given
-
-RAPIDOR goes to peer review with an anonymous repository: a public commit hash in the DB would break it.
-
-- `git_commit` removed from `RunMetadataStore`/`RunMetadataHooks` (and `gitRevision`), and dropped from `storage/crawler.db` (`ALTER TABLE run_metadata DROP COLUMN`, the 14 backfilled rows kept).
-- `start_url` is now the seed exactly as given (`request.url`, passed to `buildExplorer` as `seedUrl`), not the URL loaded after redirects. The 14 backfilled rows keep their root-state URL (the original seed is not in the DB).

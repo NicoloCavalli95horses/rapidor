@@ -37,6 +37,11 @@ npm run build-demo -- https://www.busuu.com/dashboard          # storage/crawler
 `preindexed_values`, `crawl_states`), the recorded `forged_requests` responses, and the global
 `authz_classifications` cache. It overwrites only that site's rows, so other sites in the demo DB are kept.
 
+The source DB is opened through its **own read-only connection** (never `ATTACH`ed, which would inherit
+this process's write flags — and merely closing such a connection checkpoints the source's WAL into its file).
+An export therefore leaves the collection DB's bytes untouched. Symmetrically, the replay writes **only** into
+the demo DB: it re-derives the HTTP subset, so it does not rewrite `reports/` (those mirror the collection run).
+
 ## Why HTTP-only? (and not client-side routing)
 
 The detector has two paths (see [../docs/analysis.md](../docs/analysis.md)):

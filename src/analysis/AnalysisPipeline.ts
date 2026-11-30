@@ -400,6 +400,13 @@ export class AnalysisPipeline {
 
   /** Rebuilds reports/<site>/ from the stored findings (one subfolder per finding: report.md + test.ts + evidence.json). */
   private writeReports({ site }: { site: string }): void {
+    // An offline replay (the reproducibility demo) must NEVER touch reports/: those folders mirror the
+    // COLLECTION run and are committed, while a replay re-derives only the HTTP subset — writing them
+    // would wipe every client-routing report of the site (see demo/README.md).
+    if (this.deps.options.offline) {
+      log.debug(`AnalysisPipeline: ${site} — reports not written (offline replay: reports/ mirrors the collection run)`);
+      return;
+    }
     const rows = this.deps.vulnerabilityStore.listReportRows(site);
     if (rows.length === 0) return;
     const seedUrl = this.deps.runMetadataStore?.get({ site })?.startUrl;
