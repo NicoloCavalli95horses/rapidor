@@ -2,6 +2,14 @@
 
 Older entries: `docs/CHANGELOG-archive.md` (development-only, not published).
 
+## 2026-12-07 — chore: commit the react-instrumented build in use (58 -> 63), drop `.todo.md`
+
+The repository carried extension build 58 while every recent crawl ran against the locally rebuilt 63, so a fresh clone would have instrumented React with a different build than the one the results came from.
+
+- **Why**: the extension is loaded unpacked from `browser_extension/react-instrumented`, so whatever sits there IS the instrumentation. It has to match what produced the findings.
+- **What changed**: the 11 build files + `manifest.json` committed as built (`1.0.0 (build 63)`, from extension revision `cd4989cbe9`); never edited here, only copied from its own repo. `.todo.md` (personal notes) removed and ignored.
+- **Measured effect**: verified before committing by loading the unpacked build in Chromium — `window.__RAPIDOR__getLatestState` is a function in the page's MAIN world, the `background.js` service worker registers, no page errors, and every file the manifest references exists.
+
 ## 2026-12-07 — chore: dev-only artifacts untracked (`.claude/`, `.results/`, `docs/`)
 
 The published repository should carry what is needed to install and run RAPIDOR; the detection logic's rationale belongs to the paper.
@@ -65,11 +73,3 @@ The ablation's `vulnerabilityId` kept the full candidate url, so one leak reache
 - Why: main and ablation must count the same way; carrier variation is not a distinct finding.
 - What: `ablationVulnerabilityId` now keys on `site`+`origin`+`method`+`referenceValue->candidateValue`+candidate JSON path, url excluded. Test in `test/AblationPipeline.test.ts` (two carriers -> one finding).
 - Effect: promova ablation 6 -> 3 (lessons 76/77/78, all TP). Different origins stay distinct. talkpal unchanged (its 2 are distinct siblings). The id is deterministic, so a re-run restamps rows. (courses.api lesson 77 dropped separately: its live re-forge now returns 403 — expired bearer — so the error-status guard excludes it; it was a TP at crawl time under a valid session.)
-
-## 2026-11-25 17:30 — fix: authz gate rejects a value-only signal contradicted by an equal entitlement key
-
-Promova's ablation flagged 101 `/ai-tutor/999 -> /ai-tutor/<n>` swaps (plus 2 `my-plan/…/999`). The gate passed on the tag VALUE `free_talk` ("free"), while the explicit `free` key was `false` on all 171 lessons. The forged RSC payload is the same page shell (echoed id + per-render RSC key + deploy ids), so nothing leaked. The main pipeline never proposes these swaps: the catalog is not rendered as sibling components carrying ids.
-
-- Why: an entitlement key equal on both sides is positive evidence of the same privilege; a value that merely contains an authz word is not.
-- What: `assessAuthZ` returns `nameKeys` (hits from key/path names). `httpGuards.authzGateVerdict` (shared, main + ablation) rejects when `nameKeys` is empty and the swapped resource has an authz-relevant key with an equal flag/term value. Value-only verdicts without such a key (string enums) are unchanged. Tests in `test/httpGuards.test.ts`. New `scripts/debug/authzGateAudit.ts` (`--trace`, `--value-only`), and `ablationFunnel.ts --trace`.
-- Effect: main unchanged, since all 59 stored findings on the 8 sites with findings pass by key name (audit, 0 rejected); `recheckFindings` cannot test this rule. Ablation: promova 110 → 7 (6 SSR `my-plan` + 1 `courses.api`, lessons 76/77/78, the main's TPs), talkpal 2 → 2. Sites with 0 findings cannot change (the guard only removes).

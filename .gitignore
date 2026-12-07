@@ -20,3 +20,4 @@ scripts/debug/verifyHttpFindingsLive.ts
 .claude/
 .results/
 docs/
+.todo.md
