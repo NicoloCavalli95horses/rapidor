@@ -2,6 +2,14 @@
 
 Older entries: `docs/CHANGELOG-archive.md` (development-only, not published).
 
+## 2026-12-07 16:48 — safety: add the DB sanitizer used to build the public FigShare dataset
+
+Adds the pure, PII-free transforms that turn `storage/crawler.db` into the publishable `crawler-public.db`, plus their unit tests. The CLI that embeds the operator's own identity literals (`scripts/sanitizeDb.ts`) stays gitignored; only the reusable module ships.
+
+- **Why**: the dataset backing the paper must contain no operator identity/account/auth and must not expose readable paid server responses, while every HTTP-level finding must still reproduce from it unchanged.
+- **What changed**: new `src/db/sanitize.ts` — `maskJsonBodyPreservingSignals` (walks JSON, keeps structure/keys/numbers/booleans/null/array-lengths, HMAC-masks every string leaf except the top-level control keys the detector reads: `error`/`success`/`ok`/`status`), `redactHeaderValues` (secret headers → `<redacted>`), `scrubIdentity` (literal + anchored-regex identity scrub, then standalone-JWT redaction), `tokenOfSameLength` (length-preserving, one hash per string). 14 unit tests in `test/sanitize.test.ts`.
+- **Measured effect**: HTTP findings identical on the sanitized DB (busuu 14=14, promova 9=9, getpronounce 1=1 — same ids, swap values, segment positions, authz flags). Sanitized DB: 0 operator-name / email-localpart / real-JWT occurrences, `session_auth` dropped, 149,659 rows with redacted header values. Published artifact compresses 6.2 GB -> 124 MB (zstd -15).
+
 ## 2026-12-07 — chore: commit the react-instrumented build in use (58 -> 63), drop `.todo.md`
 
 The repository carried extension build 58 while every recent crawl ran against the locally rebuilt 63, so a fresh clone would have instrumented React with a different build than the one the results came from.

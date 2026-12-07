@@ -21,3 +21,4 @@ scripts/debug/verifyHttpFindingsLive.ts
 .results/
 docs/
 .todo.md
+scripts/sanitizeDb.ts
