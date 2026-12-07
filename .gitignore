@@ -13,3 +13,10 @@ demo/crawler.db-shm
 demo/crawler.db-wal
 demo/reports/
 scripts/debug/verifyHttpFindingsLive.ts
+
+# Development-only artifacts, kept out of the published repository: the agent instructions and
+# rules, the evaluation CSVs, and the internal design notes. The paper is the reference for the
+# detection logic; the README covers installing and running the tool.
+.claude/
+.results/
+docs/

@@ -11,12 +11,16 @@
     "paper-stats": "tsx scripts/paperStats.ts",
     "compare-ablation": "tsx scripts/compareAblation.ts",
     "build-demo": "tsx scripts/buildDemo.ts",
-    "run-demo": "tsx scripts/runDemo.ts"
+    "run-demo": "tsx scripts/runDemo.ts",
+    "prefetch-models": "tsx scripts/prefetchModels.ts"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
+  "engines": {
+    "node": ">=20 <23"
+  },
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",
     "better-sqlite3": "^12.11.1",
