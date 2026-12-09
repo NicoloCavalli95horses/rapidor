@@ -2,6 +2,15 @@
 
 Older entries: `docs/CHANGELOG-archive.md` (development-only, not published).
 
+## 2026-12-09 11:40 — analysis: switchable response-similarity arms, for the oracle's threshold experiment
+
+The 0.45 ratio threshold of `getServerResponseSimilarity` is the only calibrated number left in the oracle, and the paper had to either justify it or drop it. This adds the switch and the offline harness that answered the question; the default behaviour is unchanged.
+
+- **Why**: a threshold the data cannot identify is a liability in the paper (a reviewer asks where 0.45 comes from, and the honest answer was RAPIDOR's own constructor). Before rewriting the oracle's description we had to know whether the arms decide anything on the captured data.
+- **What changed**: `src/analysis/responseEvaluate.ts` gains `RESP_SIM_MODE` (`ratio`, the default and shipped behaviour, or `none`, which keeps the status/content-type match and drops the two ratio arms) and `RESP_SIM_AUDIT=1`, which prints every candidate reaching the arms with the ratios they computed. New `scripts/debug/respSimExperiment.ts` replays the HTTP detection path over an already-captured DB and dumps the findings as CSV; it runs with `offline: true`, so every forged response comes from `forged_requests` and a cache miss throws rather than hitting the network, and it refuses to run against `config.db.path`.
+- **Measured effect**: run against a copy of `storage/crawler.db`, the two modes produce byte-identical finding sets (24 HTTP findings each: busuu 14, promova 9, getpronounce 1). Of the 120 candidates whose status and content-type matched their reference, **0** were ever rejected by the ratio arms; tightest observed body-size ratio 0.573 against the 0.45 bound, tightest shape ratio 1.000 over the 22 JSON pairs with a non-zero key count. Any bound in (0, 0.573] gives the same findings. `npx tsc --noEmit` clean, 412/412 tests pass. Nothing in the source DB was read-write or modified.
+- **Note, unrelated to the threshold**: the replay with today's engine flags 24 HTTP findings while `vulnerabilities` holds 30 rows from the 2026-11-25 run. The 6 not reproduced are promova `courses.api.../steps/app3XAphYAQgyNJwg/73 -> {77,79,80,81,82,84}`, which today's engine does not generate at all, so the divergence is in candidate generation, upstream of the oracle; those rows predate `daf6d0f`. No TP moves (the same lessons are flagged through `promova.com/my-plan/...`).
+
 ## 2026-12-07 16:48 — safety: add the DB sanitizer used to build the public FigShare dataset
 
 Adds the pure, PII-free transforms that turn `storage/crawler.db` into the publishable `crawler-public.db`, plus their unit tests. The CLI that embeds the operator's own identity literals (`scripts/sanitizeDb.ts`) stays gitignored; only the reusable module ships.

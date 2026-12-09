@@ -8,6 +8,20 @@ import type { ResponseLike } from './requestForge';
  */
 const RESPONSE_SIMILARITY_THRESHOLD = 0.45;
 
+/**
+ * Which arms of the response-similarity check are applied, switchable for the threshold-sensitivity
+ * experiment behind the paper's oracle section (env RESP_SIM_MODE):
+ *   'ratio' (default, unchanged behaviour): status + content-type must match AND both body ratios
+ *           (length lower bound, shape band) must clear RESPONSE_SIMILARITY_THRESHOLD.
+ *   'none': status + content-type must match; the two ratio arms are NOT applied. "Accepted and of the
+ *           expected kind" then rests only on thresholdless evidence — the status/content-type match
+ *           here, plus the content guards downstream (status >= 400, empty body, error envelope,
+ *           already-collected data) and isIdenticalResponse. The ratios are still recorded, so a replay
+ *           can report what they would have said.
+ * Only the experiment sets this; every normal run keeps 'ratio'.
+ */
+const RESP_SIM_MODE: 'ratio' | 'none' = process.env.RESP_SIM_MODE === 'none' ? 'none' : 'ratio';
+
 export function checkIntSimilarity(a: number, b: number, thr = RESPONSE_SIMILARITY_THRESHOLD): boolean {
   if (a === 0 && b === 0) return true;
   if (!Number.isFinite(a) || !Number.isFinite(b) || a === 0) return false;
@@ -91,8 +105,15 @@ export function getServerResponseSimilarity(reference: ResponseLike, candidate: 
   const candKeys = candidate.body ? topLevelKeyCount(candidate.body) : undefined;
   const isBodyShapeSimilar = refKeys === undefined || candKeys === undefined || checkIntSimilarity(refKeys, candKeys);
 
+  // Audit for the threshold experiment: the candidates on which the two modes DISAGREE, i.e. the ones
+  // the ratio arms alone would have dropped (status + content-type already matched). RESP_SIM_AUDIT=1.
+  if (process.env.RESP_SIM_AUDIT && fields.areEqual) {
+    const verdict = isBodyLengthSimilar && isBodyShapeSimilar ? 'ratio-arms-pass' : 'ratio-arms-only-reject';
+    process.stderr.write(`RESP_SIM_AUDIT ${verdict} status=${candidate.status} ct=${candidate.contentType ?? ''} refLen=${refLen} candLen=${candLen} refKeys=${refKeys} candKeys=${candKeys} lenOk=${isBodyLengthSimilar} shapeOk=${isBodyShapeSimilar}\n`);
+  }
+  const ratioArmsApplied = RESP_SIM_MODE === 'ratio';
   return {
-    areSimilar: fields.areEqual && isBodyLengthSimilar && isBodyShapeSimilar,
+    areSimilar: fields.areEqual && (!ratioArmsApplied || (isBodyLengthSimilar && isBodyShapeSimilar)),
     fields,
     bodyLength: { refLen: refLen ?? 0, candLen: candLen ?? 0, isSimilar: isBodyLengthSimilar, threshold: RESPONSE_SIMILARITY_THRESHOLD },
     bodyShape: { refKeys: refKeys ?? 0, candKeys: candKeys ?? 0, isSimilar: isBodyShapeSimilar, threshold: RESPONSE_SIMILARITY_THRESHOLD },
