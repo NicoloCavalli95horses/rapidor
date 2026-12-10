@@ -200,11 +200,9 @@ export async function assessAuthZ({ differences, classifier }: {
   return { isAuthzRelevant: hasAnyDifference && sensitiveKeys.length > 0, differences, sensitiveKeys, nameKeys: [...nameKeys] };
 }
 
-// A term must be at least this likely to be about paid access (NLI relevance) to cast a direction vote,
-// and the summed vote must clear MIN_DIRECTION_DELTA: a weak/ambiguous signal is "no evidence" -> keep.
+// A term must be at least this likely to be about paid access (NLI relevance) to cast a direction vote.
 // Verdicts on the stored findings were identical for any MIN_POLARITY_RELEVANCE in [0.4, 0.7].
 const MIN_POLARITY_RELEVANCE = 0.5;
-const MIN_DIRECTION_DELTA = 0.2;
 
 export interface DirectionAssessment {
   delta: number;            // > 0: candidate more restricted than the reference; < 0: less restricted
@@ -224,8 +222,8 @@ const isTerm = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z][
  * Only diffs the relevance gate already found authz-relevant vote (`sensitiveKeys`); MiniLM still decides
  * WHICH keys matter, the NLI polarity only HOW. A flag's key carries the sign and its value switches it
  * (`isFree: false -> true` = −1: less restricted); a string enum's values carry it (`tier: free -> premium`),
- * counted only when the key itself is about access. Drops only on positive evidence: no voting diff, or
- * an ambiguous sum, keeps the candidate (lingualeo `available: null -> 0` casts no vote).
+ * counted only when the key itself is about access. Drops only on positive evidence: a candidate no prop
+ * votes on sums to 0 and is kept (lingualeo `available: null -> 0` casts no vote).
  */
 export async function assessDirection({ authz, classifier }: {
   authz: Pick<AuthzAssessment, 'differences' | 'sensitiveKeys'>; classifier: AuthzClassifier;
@@ -248,5 +246,14 @@ export async function assessDirection({ authz, classifier }: {
       evidence.push(`${d.pathStr}:${String(d.reference)}->${String(d.current)}(${step.toFixed(2)})`);
     }
   }
-  return { delta, evidence, lessRestricted: delta < -MIN_DIRECTION_DELTA };
+  // The verdict is the SIGN of the summed vote: the candidate is the freer side iff the sum is negative,
+  // i.e. iff some voting prop says so and nothing outvotes it. A candidate no prop votes on sums to 0 and
+  // is kept, so the gate still only ever drops on positive evidence. There is no threshold to calibrate.
+  // This was `delta < -0.20`, a cushion meant to absorb two props nearly cancelling. Audited over every
+  // candidate of all 15 analyzed sites (scripts/debug/cushionAudit.ts): of the 1359 that reach this gate
+  // the sum is > 0 for 1249, exactly 0 for 82 (no prop voted) and <= -0.20 for 28 — NOT ONE lands in
+  // (-0.20, 0), the only band where the cushion changed a verdict, so it decided nothing while costing a
+  // threshold nobody can label (a prop's true direction needs the rendered DOM). Re-run that audit before
+  // touching MIN_POLARITY_RELEVANCE or the polarity prompts.
+  return { delta, evidence, lessRestricted: delta < 0 };
 }

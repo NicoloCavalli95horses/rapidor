@@ -131,6 +131,16 @@ describe('assessDirection', () => {
     }
   });
 
+  it('drops on a WEAK negative sum: the verdict is the sign, with no cushion below zero', async () => {
+    // `provider` votes -0.10 (polarity 0.1, switched off), a sum the old -0.20 cushion absorbed. The gate
+    // is a sign test now, so any net evidence that the candidate is the freer side drops it. Audited as
+    // inert on the whole corpus (scripts/debug/cushionAudit.ts): no candidate ever landed in (-0.20, 0).
+    const differences = compareObj({ provider: true }, { provider: false });
+    const result = await assessDirection({ authz: { differences, sensitiveKeys: ['provider'] }, classifier: seeded() });
+    assert.ok(result.delta < 0 && result.delta > -0.2, `expected a weak negative sum, got ${result.delta}`);
+    assert.equal(result.lessRestricted, true, result.evidence.join(' '));
+  });
+
   it('casts no vote without evidence: non-sensitive diffs and falsy->falsy flags keep the candidate', async () => {
     const classifier = seeded();
     // isFree is in the diff but not a sensitive key -> ignored; available null -> 0 is no switch (lingualeo)
