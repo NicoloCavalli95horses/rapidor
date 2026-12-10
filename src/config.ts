@@ -240,11 +240,11 @@ export const config: Readonly<CrawlConfig> = Object.freeze({
   // single SQLite file every store
   // DB_CLEAR_ON_START=true wipes every site's rows; by default only the explored domain is overwritten
   db: {
-    path: 'storage/crawler.db',
+    path: 'storage/rapidor.db',
     clearOnStart: process.env.DB_CLEAR_ON_START === 'true',
     overwriteExistingDomain: process.env.OVERWRITE_EXISTING_DOMAIN !== 'false',
     clearClassifierCache: false,
-    demoPath: 'demo/crawler.db',
+    demoPath: 'demo/rapidor.db',
     exportDemoAfterRun: process.env.EXPORT_DEMO === 'true',
   },
   // server-side IDOR analysis (preindex/match/forge/evaluate), ported from RAPIDOR's full-mode pipeline

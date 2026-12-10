@@ -1,12 +1,12 @@
 // Runs the REAL analysis detection, offline and deterministically, against the self-contained demo DB
-// (demo/crawler.db) produced by scripts/buildDemo.ts. It never touches the network: every forged request
+// (demo/rapidor.db) produced by scripts/buildDemo.ts. It never touches the network: every forged request
 // is served from the snapshot's forged_requests cache (a miss would throw), and the live-only
 // client-routing phase is skipped — so the demo is HTTP-only by construction. No browser, no auth
 // profile. Anyone with this repo and the demo DB re-derives exactly the findings we collected.
 //
 // Usage:
 //   npx tsx scripts/runDemo.ts <START_URL>              # START_URL identifies the site; data comes from the demo DB
-//   npx tsx scripts/runDemo.ts https://www.busuu.com/dashboard  --db demo/crawler.db
+//   npx tsx scripts/runDemo.ts https://www.busuu.com/dashboard  --db demo/rapidor.db
 import { log, LogLevel } from 'crawlee';
 import { openDatabase } from '../src/db/openDatabase';
 import { HttpEventStore } from '../src/db/HttpEventStore';
@@ -30,7 +30,7 @@ function flag(name: string, fallback: string): string {
 
 const startUrl = process.argv[2] && !process.argv[2].startsWith('--') ? process.argv[2] : process.env.START_URL;
 if (!startUrl) {
-  console.error('Usage: npx tsx scripts/runDemo.ts <START_URL> [--db demo/crawler.db]');
+  console.error('Usage: npx tsx scripts/runDemo.ts <START_URL> [--db demo/rapidor.db]');
   process.exit(1);
 }
 let site: string;

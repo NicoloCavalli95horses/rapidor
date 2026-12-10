@@ -1,6 +1,6 @@
 // Runs the AblationPipeline (candidate generation from HTTP JSON bodies only — no React state, no
 // client-routing probes; see AblationPipeline's own doc comment) against a site's already-captured
-// data in storage/crawler.db, WITHOUT any new exploration and WITHOUT clearing anything
+// data in storage/rapidor.db, WITHOUT any new exploration and WITHOUT clearing anything
 // (clearOnStart:false everywhere). It writes only to ablation_stats / ablation_vulnerabilities,
 // never to vulnerabilities / analysis_stats / react_states / etc. — so it stays comparable to a
 // main-pipeline run on the same data (compare the two with scripts/compareAblation.ts).

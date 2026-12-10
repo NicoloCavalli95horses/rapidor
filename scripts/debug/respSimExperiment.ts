@@ -9,7 +9,7 @@
 // this replay covers the HTTP arm only. Run it against a COPY of the DB: it rewrites that copy's
 // `vulnerabilities` / `analysis_stats` rows for the sites it replays (inputs are never touched).
 //
-//   cp storage/crawler.db /tmp/replay.db
+//   cp storage/rapidor.db /tmp/replay.db
 //   RESP_SIM_MODE=ratio npx tsx scripts/debug/respSimExperiment.ts --db /tmp/replay.db --out /tmp/ratio.csv
 //   RESP_SIM_MODE=none  npx tsx scripts/debug/respSimExperiment.ts --db /tmp/replay.db --out /tmp/none.csv
 import { log, LogLevel } from 'crawlee';

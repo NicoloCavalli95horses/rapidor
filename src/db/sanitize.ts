@@ -19,6 +19,13 @@ export const SECRET_HEADER_KEYS = [
   // Vendor trace context: base64 blobs (eyJ...) carrying account/trace ids — not auth, but redacted
   // so a reviewer grepping the public dataset for tokens finds nothing left behind.
   'newrelic', 'x-newrelic-id', 'traceparent', 'tracestate', 'auth0-client',
+  // Bearer-equivalent credentials under vendor-specific names: a single one of these is enough to
+  // replay the operator's authenticated session, so the key list must not be limited to `authorization`.
+  'x-apitoken', 'x-api-key', 'apikey', 'api-key', 'x-auth-token', 'x-access-token', 'x-session-token',
+  'x-session-id', 'x-amz-security-token', 'x-goog-api-key',
+  // Pseudonymous device/visitor ids: they identify the operator's browser across sites and carry no
+  // research value, so they go too.
+  'anonymousid', 'x-browser-id', 'x-device-id', 'sentry-trace', 'baggage',
 ];
 
 // Top-level keys whose string value isErrorEnvelopeResponse reads literally (status regex) or whose
@@ -26,6 +33,15 @@ export const SECRET_HEADER_KEYS = [
 const CONTROL_KEYS = new Set(['error', 'success', 'ok', 'status']);
 
 const JWT_RE = /eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}(?:\.[A-Za-z0-9_-]+)?/g;
+
+// Credentials recognisable by their own prefix, wherever they sit: a React store, a URL, a DOM text.
+// Scrubbed by shape because no identity list can predict them — a Stripe client secret (`cs_live_…`)
+// reached the page state during a real checkout and still authorises reads on that PaymentIntent.
+const SECRET_VALUE_RE: RegExp[] = [
+  /\b(?:cs|sk|rk|whsec)_(?:live|test)_[A-Za-z0-9_]{8,}/g,   // Stripe client/secret/restricted keys
+  /\bgh[pousr]_[A-Za-z0-9]{20,}/g,                           // GitHub tokens
+  /\bxox[abposr]-[A-Za-z0-9-]{10,}/g,                        // Slack tokens
+];
 
 /**
  * Deterministic ASCII token of the same byte length as `s` (so body length is preserved). ONE hash per
@@ -91,8 +107,9 @@ export function redactHeaderValues({ json, keys }: { json: string; keys: string[
  * Apply literal [from, to] replacements (longest `from` first, so a full email is replaced before its
  * bare local part), then optional regex replacements (for identity the caller can only match by pattern —
  * app-generated handles derived from the operator's name), then redact any standalone JWT. The
- * caller owns the lists so the transform stays a pure, testable string op. Deliberately NOT a generic
- * email/name regex: a surname can also be a common word in the apps' lesson content, so the name pattern
+ * caller owns the identity lists so the transform stays a pure, testable string op; credentials that
+ * announce themselves by shape (JWTs, Stripe/GitHub/Slack tokens) are redacted here, with no list.
+ * Deliberately NOT a generic email/name regex: a surname can also be a common word in the apps' lesson content, so the name pattern
  * the caller passes must be anchored on the given name (given+surname), never the bare surname alone.
  */
 export function scrubIdentity({ text, replacements, regexReplacements = [], redactJwt = true }: {
@@ -105,5 +122,6 @@ export function scrubIdentity({ text, replacements, regexReplacements = [], reda
   }
   for (const [re, to] of regexReplacements) out = out.replace(re, to);
   if (redactJwt) out = out.replace(JWT_RE, '<redacted-jwt>');
+  for (const re of SECRET_VALUE_RE) out = out.replace(re, '<redacted-secret>');
   return out;
 }

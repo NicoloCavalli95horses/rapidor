@@ -8,9 +8,9 @@ storage/*
 reports/**/assets/
 reports/*.csv
 reports/.*
-demo/crawler.db
-demo/crawler.db-shm
-demo/crawler.db-wal
+demo/rapidor.db
+demo/rapidor.db-shm
+demo/rapidor.db-wal
 demo/reports/
 scripts/debug/verifyHttpFindingsLive.ts
 
@@ -22,3 +22,5 @@ scripts/debug/verifyHttpFindingsLive.ts
 docs/
 .todo.md
 scripts/sanitizeDb.ts
+scripts/auditPublicDb.sh
+DATASET.md

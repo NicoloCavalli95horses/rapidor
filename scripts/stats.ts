@@ -5,7 +5,7 @@
  * findings, query the `vulnerabilities` table directly.
  *
  *   npm run stats
- *   npm run stats -- --db storage/crawler.db
+ *   npm run stats -- --db storage/rapidor.db
  */
 import { parseArgs } from 'node:util';
 import Database from 'better-sqlite3';

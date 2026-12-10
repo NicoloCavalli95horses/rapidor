@@ -5,7 +5,7 @@
  * AblationPipeline's own doc comment for why they never share a table).
  *
  *   npm run compare-ablation
- *   npm run compare-ablation -- --db storage/crawler.db
+ *   npm run compare-ablation -- --db storage/rapidor.db
  */
 import { parseArgs } from 'node:util';
 import Database from 'better-sqlite3';

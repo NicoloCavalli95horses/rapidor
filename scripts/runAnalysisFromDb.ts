@@ -1,4 +1,4 @@
-// Runs the REAL AnalysisPipeline against a site's already-captured data in storage/crawler.db
+// Runs the REAL AnalysisPipeline against a site's already-captured data in storage/rapidor.db
 // (http_events / react_states / preindexed_values / crawl_states) WITHOUT any new exploration and
 // WITHOUT clearing anything (clearOnStart:false everywhere, and it never calls overwriteDomainRows).
 // It writes only to forged_requests / vulnerabilities / analysis_stats, exactly as the end-of-crawl

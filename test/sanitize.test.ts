@@ -81,6 +81,20 @@ describe('redactHeaderValues', () => {
     assert.equal(out.accept, '*/*');
     assert.equal(out['user-agent'], 'UA');
   });
+
+  it('covers bearer-equivalent credentials that travel under vendor-specific keys', () => {
+    // One of these alone replays the operator's authenticated session, so the list cannot stop at
+    // `authorization`; the device/visitor ids go with them (no research value, cross-site identifier).
+    const json = JSON.stringify({
+      'x-apitoken': 'PxS5Qsu1rBX_j5pHvg6-OA:14f74ff9', anonymousid: 'MTc0MmEzNmIt',
+      'x-browser-id': 'a4d1273b-723c', accept: '*/*',
+    });
+    const out = JSON.parse(redactHeaderValues({ json, keys: SECRET_HEADER_KEYS }));
+    assert.equal(out['x-apitoken'], '<redacted>');
+    assert.equal(out.anonymousid, '<redacted>');
+    assert.equal(out['x-browser-id'], '<redacted>');
+    assert.equal(out.accept, '*/*');
+  });
 });
 
 describe('scrubIdentity', () => {
@@ -103,5 +117,36 @@ describe('scrubIdentity', () => {
     });
     assert.ok(out.includes('The baker greeted'), 'common word kept');
     assert.ok(!out.includes('Jane Baker'), 'full name scrubbed');
+  });
+
+  it('redacts credentials recognised by shape, with no identity list', () => {
+    // A payment client secret reaches the React store during a real checkout, so no list can predict it.
+    const stripe = ['cs', 'live', 'b0MdGcjveZZ62VM1G3rBXg8HBURUaxAdAr5ZREFO'].join('_');
+    const out = scrubIdentity({ text: `{"clientSecret":"${stripe}","n":1}`, replacements: [] });
+    assert.ok(!out.includes('cs_live'), 'payment client secret gone');
+    assert.ok(out.includes('<redacted-secret>'), 'replaced by a marker');
+    assert.ok(out.includes('"clientSecret":') && out.includes('"n":1'), 'keys and non-secret values kept');
+  });
+});
+
+describe('scrubIdentity — a bare surname only where the context proves it is identity', () => {
+  // Mirrors the rule shapes scripts/sanitizeDb.ts passes for the operator's own surname (that script is
+  // gitignored, so the literals live there): a surname that is also a common noun must survive in page
+  // content and disappear from name fields, name query params and whole JSON string values.
+  const surnameRules: Array<[RegExp, string]> = [
+    [/((?:last|family|sur|full|display|user|nick)[\s._%+-]*name"?\s*[=:]\s*"?)bak(?:er)?[a-z0-9]*/gi, '$1researcher'],
+    [/"bak(?:er)?"(?!\s*:)/gi, '"researcher"'],
+  ];
+  const scrub = (text: string) => scrubIdentity({ text, replacements: [], regexReplacements: surnameRules });
+
+  it('scrubs the surname in a JSON name field, a query param and a standalone string value', () => {
+    assert.equal(scrub('{"firstName":"researcher","lastName":"Baker"}'), '{"firstName":"researcher","lastName":"researcher"}');
+    assert.ok(!scrub('&ep.user_data.address.0.last_name=baker&_et=35').includes('baker'), 'analytics beacon param');
+    assert.equal(scrub('{"placeholder":"Nom de famille","value":"Baker"}'), '{"placeholder":"Nom de famille","value":"researcher"}');
+  });
+
+  it('leaves the same word alone in lesson content and as a JSON key', () => {
+    assert.equal(scrub('The baker greeted us; Baker Street was quiet.'), 'The baker greeted us; Baker Street was quiet.');
+    assert.equal(scrub('{"baker":{"id":3}}'), '{"baker":{"id":3}}', 'a key is not a value');
   });
 });

@@ -1,5 +1,5 @@
 /**
- * Paper-support statistics, straight from storage/crawler.db — the numbers behind the evaluation
+ * Paper-support statistics, straight from storage/rapidor.db — the numbers behind the evaluation
  * figures/tables of the write-up (Fig. 3 funnel, Fig. 4 identifier position, Table IV cost). It reads
  * the per-app rows of `analysis_stats` and the `vulnerabilities` table and prints:
  *
@@ -12,7 +12,7 @@
  * opens the DB read-only and writes nothing to it.
  *
  *   npm run paper-stats
- *   npm run paper-stats -- --db storage/crawler.db --out reports
+ *   npm run paper-stats -- --db storage/rapidor.db --out reports
  *
  * NOTE ON TP: the DB holds FLAGGED findings; "true positives" require the manual verification the
  * paper describes. This script reports over the flagged set and labels it as such — swap in a TP

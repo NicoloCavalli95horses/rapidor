@@ -94,7 +94,7 @@ Every setting lives in [src/config.ts](src/config.ts). Among the most important 
 | `blocklist` | `logout, log out, sign out, quit, delete` | Substrings (case-insensitive) of text, `aria-label` or `href` of elements that must never be clicked. |
 | `concurrency` / `tabsPerSite` | `1` / `5` | Sites explored in parallel, and tabs exploring one site together (shared context, so shared cookies). `concurrency` must stay `1` when using a persistent profile. |
 | `headless` | `true` | `HEADLESS=false` opens the browser window to watch the crawler in action. |
-| `db.path` | `storage/crawler.db` | Shared SQLite file for the whole run — every table the crawler writes. |
+| `db.path` | `storage/rapidor.db` | Shared SQLite file for the whole run — every table the crawler writes. |
 | `analysis.maxConcurrentRequests` / `analysis.timeBetweenRequestsMs` | `3` / `250` | Bound and pace the forged requests against the site under test. |
 | `analysis.ablationMode` | `false` (`$ABLATION_MODE`) | Runs the ablation study alongside the main analysis. Off by default: it roughly doubles the forged-request traffic. |
 
@@ -160,8 +160,8 @@ The analysis is **live** (ie, the HTTP path forges requests against the real ser
 For reproducibility, a frozen snapshot of one site's data lets anyone re-derive the **HTTP** findings deterministically and offline, with no crawl and no authenticated session:
 
 ```bash
-npm run build-demo -- https://www.busuu.com/dashboard   # storage/crawler.db -> demo/crawler.db (one site's HTTP inputs + recorded responses)
-npm run run-demo   -- https://www.busuu.com/dashboard   # replay the real detection offline from demo/crawler.db (no browser, no network)
+npm run build-demo -- https://www.busuu.com/dashboard   # storage/rapidor.db -> demo/rapidor.db (one site's HTTP inputs + recorded responses)
+npm run run-demo   -- https://www.busuu.com/dashboard   # replay the real detection offline from demo/rapidor.db (no browser, no network)
 ```
 
 Every forged request is served from the snapshot's recorded cache (a miss throws rather than hitting the network), and the live-only client-routing phase is skipped (the demo is HTTP-only by construction). The full datasets are published on FigShare at: xxx.

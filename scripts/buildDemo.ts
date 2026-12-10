@@ -1,11 +1,11 @@
-// Refreshes the self-contained demo DB (demo/crawler.db) with one site's HTTP-detection inputs, copied
-// from the full crawler DB (storage/crawler.db). Run it after a fresh crawl/analysis of the app under
+// Refreshes the self-contained demo DB (demo/rapidor.db) with one site's HTTP-detection inputs, copied
+// from the full crawler DB (storage/rapidor.db). Run it after a fresh crawl/analysis of the app under
 // test so the demo always reflects the latest collected data. The demo stays HTTP-only and fully
 // offline/deterministic — see demo/README.md and scripts/runDemo.ts.
 //
 // Usage:
 //   npx tsx scripts/buildDemo.ts <START_URL>
-//   npx tsx scripts/buildDemo.ts https://www.busuu.com/dashboard  --src storage/crawler.db  --dest demo/crawler.db
+//   npx tsx scripts/buildDemo.ts https://www.busuu.com/dashboard  --src storage/rapidor.db  --dest demo/rapidor.db
 //
 // SITE is derived from START_URL's hostname (the same label the crawler stores a site's rows under).
 import { exportSiteToDemoDb } from '../src/db/demoExport';
@@ -18,7 +18,7 @@ function flag(name: string, fallback: string): string {
 
 const startUrl = process.argv[2] && !process.argv[2].startsWith('--') ? process.argv[2] : process.env.START_URL;
 if (!startUrl) {
-  console.error('Usage: npx tsx scripts/buildDemo.ts <START_URL> [--src storage/crawler.db] [--dest demo/crawler.db]');
+  console.error('Usage: npx tsx scripts/buildDemo.ts <START_URL> [--src storage/rapidor.db] [--dest demo/rapidor.db]');
   process.exit(1);
 }
 let site: string;
